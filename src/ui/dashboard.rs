@@ -7,7 +7,7 @@ use ratatui::widgets::{Block, Borders, Paragraph, Wrap};
 use ratatui::Frame;
 
 use crate::model::port::LinkStatus;
-use crate::ui::format::{format_bps, format_int, format_rate};
+use crate::ui::format::{format_bps, format_bytes, format_int, format_rate};
 use crate::ui::theme::*;
 
 use std::sync::Arc;
@@ -20,6 +20,8 @@ pub fn render_dashboard(frame: &mut Frame, state: &Arc<AppState>, area: Rect) {
 
     let selected_id = *state.selected_port_id.read().unwrap();
 
+    // Aggregated stats: 2 border + 2 rows
+    let aggregated_stats_height = 4;
     // Ports: header + 1 row per port + 2 borders. Always at least 6 rows (room for ~3 ports).
     let ports_height = (ports.len() as u16 + 3).max(6);
 
@@ -38,11 +40,54 @@ pub fn render_dashboard(frame: &mut Frame, state: &Arc<AppState>, area: Rect) {
     let body_chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
+            Constraint::Length(aggregated_stats_height),
             Constraint::Length(ports_height),
             Constraint::Length(queues_height),
             Constraint::Min(mp_height),
         ])
         .split(area);
+
+    // Aggregated stats across all ports
+    {
+        let total_rx_pps: f64 = ports.iter().map(|p| p.rates.rx_pps).sum();
+        let total_tx_pps: f64 = ports.iter().map(|p| p.rates.tx_pps).sum();
+        let total_rx_bps: f64 = ports.iter().map(|p| p.rates.rx_bps).sum();
+        let total_tx_bps: f64 = ports.iter().map(|p| p.rates.tx_bps).sum();
+        let total_rx_pkts: u64 = ports.iter().map(|p| p.stats_current.ipackets).sum();
+        let total_tx_pkts: u64 = ports.iter().map(|p| p.stats_current.opackets).sum();
+        let total_rx_bytes: u64 = ports.iter().map(|p| p.stats_current.ibytes).sum();
+        let total_tx_bytes: u64 = ports.iter().map(|p| p.stats_current.obytes).sum();
+
+        let agg_lines = vec![
+            Line::from(vec![
+                Span::raw("  "),
+                Span::styled("RX", link_up_style()),
+                Span::raw(format!(" {:>10}  ", format_rate(total_rx_pps))),
+                Span::styled("TX", warning_style()),
+                Span::raw(format!(" {:>10}  pps      ", format_rate(total_tx_pps))),
+                Span::styled("RX", link_up_style()),
+                Span::raw(format!(" {:>12}   ", format_bps(total_rx_bps))),
+                Span::styled("TX", warning_style()),
+                Span::raw(format!(" {:>12}", format_bps(total_tx_bps))),
+            ]),
+            Line::from(vec![
+                Span::raw("  "),
+                Span::styled("RX", link_up_style()),
+                Span::raw(format!(" {:>10}  ", format_rate(total_rx_pkts as f64))),
+                Span::styled("TX", warning_style()),
+                Span::raw(format!(" {:>10}  pkt      ", format_rate(total_tx_pkts as f64))),
+                Span::styled("RX", link_up_style()),
+                Span::raw(format!(" {:>12}   ", format_bytes(total_rx_bytes))),
+                Span::styled("TX", warning_style()),
+                Span::raw(format!(" {:>12}", format_bytes(total_tx_bytes))),
+            ]),
+        ];
+        frame.render_widget(
+            Paragraph::new(agg_lines)
+                .block(Block::default().title(" Aggregated Stats ").borders(Borders::ALL)),
+            body_chunks[0],
+        );
+    }
 
     // Ports table
     if !ports.is_empty() {
@@ -111,7 +156,7 @@ pub fn render_dashboard(frame: &mut Frame, state: &Arc<AppState>, area: Rect) {
                         .borders(Borders::ALL),
                 )
                 .wrap(Wrap { trim: false }),
-            body_chunks[0],
+            body_chunks[1],
         );
     }
 
@@ -161,13 +206,13 @@ pub fn render_dashboard(frame: &mut Frame, state: &Arc<AppState>, area: Rect) {
         frame.render_widget(
             Paragraph::new(q_lines)
                 .block(Block::default().title(queue_title).borders(Borders::ALL)),
-            body_chunks[1],
+            body_chunks[2],
         );
     } else if !ports.is_empty() {
         frame.render_widget(
             Paragraph::new(" Select a port to see queue distribution ")
                 .block(Block::default().title(" Queues ").borders(Borders::ALL)),
-            body_chunks[1],
+            body_chunks[2],
         );
     }
 
@@ -189,13 +234,13 @@ pub fn render_dashboard(frame: &mut Frame, state: &Arc<AppState>, area: Rect) {
                     .title(format!(" Mempools ({}) ", mempools.len()))
                     .borders(Borders::ALL),
             ),
-            body_chunks[2],
+            body_chunks[3],
         );
     } else {
         frame.render_widget(
             Paragraph::new(" No mempools ")
                 .block(Block::default().title(" Mempools ").borders(Borders::ALL)),
-            body_chunks[2],
+            body_chunks[3],
         );
     }
 }

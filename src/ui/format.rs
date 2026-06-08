@@ -33,6 +33,22 @@ pub fn format_bps(bps: f64) -> String {
     }
 }
 
+/// Format cumulative byte count as B / KB / MB / GB / TB.
+pub fn format_bytes(bytes: u64) -> String {
+    let b = bytes as f64;
+    if b < 1_000.0 {
+        format!("{:.0} B", b)
+    } else if b < 1_000_000.0 {
+        format!("{:.1} KB", b / 1_000.0)
+    } else if b < 1_000_000_000.0 {
+        format!("{:.1} MB", b / 1_000_000.0)
+    } else if b < 1_000_000_000_000.0 {
+        format!("{:.2} GB", b / 1_000_000_000.0)
+    } else {
+        format!("{:.2} TB", b / 1_000_000_000_000.0)
+    }
+}
+
 /// Format integer with thousands separator.
 pub fn format_int(n: u64) -> String {
     let s = n.to_string();
