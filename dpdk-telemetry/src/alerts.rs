@@ -76,6 +76,29 @@ pub fn evaluate_mempool_alerts(utilization_pct: f64) -> Vec<Alert> {
     out
 }
 
+/// Evaluate rings-only alerts.
+pub fn evaluate_ring_alerts(utilization_pct: f64) -> Vec<Alert> {
+    let mut out = Vec::new();
+    if utilization_pct > 98.0 {
+        out.push(
+            Alert::critical(
+                "ring_critical",
+                format!("Ring utilization {:.1}%", utilization_pct),
+            )
+            .with_value(utilization_pct),
+        );
+    } else if utilization_pct > 90.0 {
+        out.push(
+            Alert::warning(
+                "ring_high",
+                format!("Ring utilization {:.1}%", utilization_pct),
+            )
+            .with_value(utilization_pct),
+        );
+    }
+    out
+}
+
 /// Evaluate port-related built-in alerts.
 pub fn evaluate_port_alerts(
     rx_missed_pps: f64,

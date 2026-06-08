@@ -325,6 +325,65 @@ pub fn render_xstats(frame: &mut Frame, state: &Arc<AppState>, area: Rect, scrol
     );
 }
 
+/// Rings view: expanded rings info with utilization bars.
+pub fn render_rings(frame: &mut Frame, state: &Arc<AppState>, area: Rect, scroll_offset: u16) {
+    let rings = state.rings.read().unwrap();
+
+    if rings.is_empty() {
+        frame.render_widget(
+            Paragraph::new("  No rings discovered.")
+                .block(Block::default().title(" Rings ").borders(Borders::ALL)),
+            area,
+        );
+        return;
+    }
+
+    let mut lines = vec![Line::from(vec![Span::styled(
+        format!(
+            "  {:<24} {:>12} {:>12} {:>12} {:>12} {:>8} {:>22}",
+            "Name", "Size", "Capacity", "In Use", "Free", "Util %", "Utilization"
+        ),
+        Style::default().add_modifier(Modifier::BOLD),
+    )])];
+
+    for ring in rings.iter() {
+        let bar_width = 20;
+        let filled = ((ring.utilization_pct / 100.0) * bar_width as f64) as usize;
+        let bar = "█".repeat(filled) + &"░".repeat(bar_width - filled);
+
+        let util_color = if ring.utilization_pct > 90.0 {
+            Color::Red
+        } else if ring.utilization_pct > 70.0 {
+            Color::Yellow
+        } else {
+            Color::Green
+        };
+
+        lines.push(Line::from(vec![
+            Span::raw(format!(
+                "  {:<24} {:>12} {:>12} {:>12} {:>12} ",
+                ring.name,
+                format_int(ring.size),
+                format_int(ring.capacity),
+                format_int(ring.used_count),
+                format_int(ring.capacity.saturating_sub(ring.used_count)),
+            )),
+            Span::styled(
+                format!("{:>7.1}%", ring.utilization_pct),
+                Style::default().fg(util_color),
+            ),
+            Span::raw("  "),
+            Span::styled(bar, Style::default().fg(util_color)),
+        ]));
+    }
+
+    frame.render_widget(
+        Paragraph::new(lines)
+            .block(Block::default().title(" Rings ").borders(Borders::ALL)).scroll((scroll_offset, 0)),
+        area,
+    );
+}
+
 /// Help overlay.
 pub fn render_help(frame: &mut Frame, area: Rect) {
     let help_width = 56u16;

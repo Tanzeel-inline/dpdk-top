@@ -5,6 +5,7 @@ use serde::Deserialize;
 use std::collections::HashMap;
 
 use crate::model::mempool::MempoolInfo;
+use crate::model::rings::RingInfo;
 use crate::model::port::{LinkStatus, PortInfo, PortStats};
 
 /// Response from /ethdev/list: { "/ethdev/list": [0, 1, ...] }. Key may have leading space.
@@ -176,6 +177,52 @@ pub fn parse_mempool_info(json: &str, name: &str) -> Result<MempoolInfo> {
     })
 }
 
+/// Response from /ring/list: { "/ring/list": ["name1", ...] }. Key may have leading space.
+pub fn parse_ring_list(json: &str) -> Result<Vec<String>> {
+    let map: HashMap<String, serde_json::Value> =
+        serde_json::from_str(json).context("Parse /ring/list")?;
+    let v = map
+        .get("/ring/list")
+        .or_else(|| {
+            map.keys()
+                .find(|k| k.trim().contains("ring/list"))
+                .and_then(|k| map.get(k))
+        })
+        .and_then(|val| val.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect::<Vec<String>>()
+        })
+        .unwrap_or_default();
+    Ok(v)
+}
+
+/// Response from /ring/info,<name>.
+pub fn parse_ring_info(json: &str, name: &str) -> Result<RingInfo> {
+    let key = format!("/ring/info,{}", name);
+    let map: HashMap<String, RingInfoRaw> =
+        serde_json::from_str(json).context("Parse ring info")?;
+    let raw = map
+        .get(&key)
+        .or_else(|| map.get("/ring/info"))
+        .context("ring info key not found")?;
+
+    let size = raw.size.or(raw.capacity.map(|c| c + 1)).unwrap_or(0);
+    let used_count = raw
+        .used_count
+        .unwrap_or(0);
+
+    let capacity = raw.capacity.or( raw.size.map(|c| c.saturating_sub(1))).unwrap_or(0);
+    Ok(RingInfo {
+        name: name.to_string(),
+        size,
+        capacity,
+        used_count,
+        flags: raw.flags.unwrap_or(0),
+    })
+}
+
 #[derive(Deserialize)]
 struct MempoolInfoRaw {
     size: Option<u64>,
@@ -189,4 +236,22 @@ struct MempoolInfoRaw {
     elt_size: Option<u32>,
     element_size: Option<u32>,
     flags: Option<u32>,
+}
+
+#[derive(Deserialize)]
+struct RingInfoRaw {
+    // name: String,
+    // socket: Option<u32>,
+    flags: Option<u32>,
+    // producer_type: Option<String>,
+    // consumer_type: Option<String>,
+    size: Option<u64>,
+    // mask: Option<String>,
+    capacity: Option<u64>,
+    used_count: Option<u64>,
+    // mz_name: Option<String>,
+    // mz_len: Option<u64>,
+    // mz_hugepage_sz: Option<u64>,
+    // mz_socket_id: Option<u64>,
+    // mz_flags: Option<String>,
 }

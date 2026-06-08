@@ -2,7 +2,7 @@
 
 use dpdk_telemetry::alerts::Alert;
 use dpdk_telemetry::history::RingBuffer;
-use dpdk_telemetry::model::{MempoolState, PortRates, PortState};
+use dpdk_telemetry::model::{MempoolState, PortRates, PortState, RingState};
 use std::path::PathBuf;
 use std::sync::RwLock;
 
@@ -10,6 +10,8 @@ use std::sync::RwLock;
 const PORT_HISTORY_LEN: usize = 3600;
 /// Mempool history: 5 minutes.
 const MEMPOOL_HISTORY_LEN: usize = 300;
+/// Rings history: 5 minutes.
+const RINGS_HISTORY_LEN: usize = 300;
 
 /// Application state shared between poller and TUI.
 pub struct AppState {
@@ -20,10 +22,13 @@ pub struct AppState {
 
     pub ports: RwLock<Vec<PortState>>,
     pub mempools: RwLock<Vec<MempoolState>>,
+    pub rings: RwLock<Vec<RingState>>,
     /// Port history: per-port ring of PortRates.
     pub port_history: RwLock<Vec<RingBuffer<PortRates, PORT_HISTORY_LEN>>>,
     /// Mempool utilization history (per-mempool).
     pub mempool_history: RwLock<Vec<RingBuffer<f64, MEMPOOL_HISTORY_LEN>>>,
+    /// Rings utilization history (per-ring).
+    pub rings_history: RwLock<Vec<RingBuffer<f64, RINGS_HISTORY_LEN>>>,
 
     pub connected: RwLock<bool>,
     pub last_poll_time: RwLock<Option<std::time::Instant>>,
@@ -44,8 +49,10 @@ impl AppState {
             selected_port_id: RwLock::new(selected_port_id),
             ports: RwLock::new(Vec::new()),
             mempools: RwLock::new(Vec::new()),
+            rings: RwLock::new(Vec::new()),
             port_history: RwLock::new(Vec::new()),
             mempool_history: RwLock::new(Vec::new()),
+            rings_history: RwLock::new(Vec::new()),
             connected: RwLock::new(false),
             last_poll_time: RwLock::new(None),
             alerts: RwLock::new(Vec::new()),

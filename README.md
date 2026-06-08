@@ -54,6 +54,7 @@ dpdk-top --json -i 0.5
 | `g` | Graphs | Rolling sparkline charts for pps, throughput, errors |
 | `m` | Mempools | Detailed mempool utilization with color-coded bars |
 | `x` | Xstats | Full extended statistics table |
+| `r` | Rings | Detailed rings utilization with color-coded bars |
 | `?` | Help | All keybindings |
 
 **Navigation:**
@@ -102,6 +103,8 @@ It queries these endpoints:
 | `/ethdev/xstats,<id>` | Extended per-queue stats |
 | `/mempool/list` | Mempool names |
 | `/mempool/info,<name>` | Mempool size and utilization |
+| `/ring/list` | Ring names |
+| `/ring/info,<name>` | Ring size and utilization |
 
 Rates are computed as deltas between polls with configurable EMA smoothing.
 

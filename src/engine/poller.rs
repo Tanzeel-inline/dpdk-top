@@ -5,10 +5,10 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use dpdk_telemetry::alerts::{evaluate_mempool_alerts, evaluate_port_alerts, Alert};
+use dpdk_telemetry::alerts::{evaluate_mempool_alerts, evaluate_port_alerts, evaluate_ring_alerts, Alert};
 use dpdk_telemetry::history::RingBuffer;
 use dpdk_telemetry::model::port::{LinkStatus, PortState};
-use dpdk_telemetry::model::MempoolState;
+use dpdk_telemetry::model::{MempoolState, RingState};
 use dpdk_telemetry::protocol::*;
 use dpdk_telemetry::rates;
 use dpdk_telemetry::TelemetrySocket;
@@ -88,11 +88,13 @@ impl Poller {
     fn discover(&self, sock: &mut TelemetrySocket) -> Result<()> {
         let port_ids = parse_ethdev_list(&sock.request("/ethdev/list")?)?;
         let mempool_names = parse_mempool_list(&sock.request("/mempool/list")?)?;
-
+        let ring_names = parse_ring_list(&sock.request("/ring/list")?)?;
         let mut ports = self.state.ports.write().unwrap();
         let mut port_history = self.state.port_history.write().unwrap();
         let mut mempools = self.state.mempools.write().unwrap();
         let mut mempool_history = self.state.mempool_history.write().unwrap();
+        let mut rings = self.state.rings.write().unwrap();
+        let mut rings_history = self.state.rings_history.write().unwrap();
 
         for &id in &port_ids {
             if !ports.iter().any(|p| p.id == id) {
@@ -123,6 +125,18 @@ impl Poller {
         }
         *mempools = new_mempools;
         mempool_history.resize_with(mempools.len(), RingBuffer::new);
+
+        let mut new_rings = Vec::new();
+        for name in &ring_names {
+            let resp = sock.request(&format!("/ring/info,{}", name));
+            if let Ok(r) = resp {
+                if let Ok(info) = parse_ring_info(&r, name) {
+                    new_rings.push(RingState::from_info(&info));
+                }
+            }
+        }
+        *rings = new_rings;
+        rings_history.resize_with(rings.len(), RingBuffer::new);
 
         Ok(())
     }
@@ -208,6 +222,17 @@ impl Poller {
         }
         drop(mempools);
         drop(mempool_history);
+
+        let rings = self.state.rings.write().unwrap();
+        let mut rings_history = self.state.rings_history.write().unwrap();
+        for (i, ring) in rings.iter().enumerate() {
+            if i < rings_history.len() {
+                rings_history[i].push(ring.utilization_pct);
+            }
+            all_alerts.extend(evaluate_ring_alerts(ring.utilization_pct));
+        }
+        drop(rings);
+        drop(rings_history);
 
         *self.state.alerts.write().unwrap() = all_alerts;
         Ok(())

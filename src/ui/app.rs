@@ -21,6 +21,7 @@ enum View {
     Mempools,
     Xstats,
     Graphs,
+    Rings,
 }
 
 pub fn run_tui(
@@ -37,6 +38,7 @@ pub fn run_tui(
     let mut current_view = View::Dashboard;
     let mut show_help = false;
     let mut xstats_scroll: u16 = 0;
+    let mut rings_scroll: u16 = 0;
     let mut instance_idx: usize = 0;
 
     loop {
@@ -53,6 +55,7 @@ pub fn run_tui(
                 View::Mempools => views::render_mempools(f, state, body_area),
                 View::Xstats => views::render_xstats(f, state, body_area, xstats_scroll),
                 View::Graphs => charts::render_charts(f, state, body_area),
+                View::Rings => views::render_rings(f, state, body_area, rings_scroll),
             }
             if show_help {
                 views::render_help(f, area);
@@ -81,12 +84,14 @@ pub fn run_tui(
                         if instance_idx > 0 {
                             instance_idx -= 1;
                             xstats_scroll = 0;
+                            rings_scroll = 0;
                         }
                     }
                     KeyCode::Char(']') => {
                         if instance_idx + 1 < instances.len() {
                             instance_idx += 1;
                             xstats_scroll = 0;
+                            rings_scroll = 0;
                         }
                     }
                     KeyCode::Char(c) if c.is_ascii_digit() && c != '0' => {
@@ -94,6 +99,7 @@ pub fn run_tui(
                         if idx < instances.len() {
                             instance_idx = idx;
                             xstats_scroll = 0;
+                            rings_scroll = 0;
                         }
                     }
 
@@ -113,6 +119,10 @@ pub fn run_tui(
                     KeyCode::Char('g') => {
                         current_view = View::Graphs;
                     }
+                    KeyCode::Char('r') => {
+                        current_view = View::Rings;
+                        rings_scroll = 0;
+                    }
                     KeyCode::Char('?') => {
                         show_help = !show_help;
                     }
@@ -120,6 +130,8 @@ pub fn run_tui(
                     KeyCode::Up | KeyCode::Char('k') => {
                         if current_view == View::Xstats {
                             xstats_scroll = xstats_scroll.saturating_sub(1);
+                        } else if current_view == View::Rings {
+                            rings_scroll = rings_scroll.saturating_sub(1);
                         } else {
                             move_port_selection(state, -1);
                         }
@@ -127,6 +139,8 @@ pub fn run_tui(
                     KeyCode::Down | KeyCode::Char('j') => {
                         if current_view == View::Xstats {
                             xstats_scroll = xstats_scroll.saturating_add(1);
+                        } else if current_view == View::Rings {
+                            rings_scroll = rings_scroll.saturating_add(1);
                         } else {
                             move_port_selection(state, 1);
                         }
@@ -134,11 +148,15 @@ pub fn run_tui(
                     KeyCode::PageUp => {
                         if current_view == View::Xstats {
                             xstats_scroll = xstats_scroll.saturating_sub(20);
+                        } else if current_view == View::Rings {
+                            rings_scroll = rings_scroll.saturating_sub(20);
                         }
                     }
                     KeyCode::PageDown => {
                         if current_view == View::Xstats {
                             xstats_scroll = xstats_scroll.saturating_add(20);
+                        } else if current_view == View::Rings {
+                            rings_scroll = rings_scroll.saturating_add(20);
                         }
                     }
 
@@ -148,19 +166,23 @@ pub fn run_tui(
                             View::Port => View::Graphs,
                             View::Graphs => View::Mempools,
                             View::Mempools => View::Xstats,
-                            View::Xstats => View::Dashboard,
+                            View::Xstats => View::Rings,
+                            View::Rings => View::Dashboard,
                         };
                         xstats_scroll = 0;
+                        rings_scroll = 0;
                     }
                     KeyCode::BackTab => {
                         current_view = match current_view {
-                            View::Dashboard => View::Xstats,
-                            View::Xstats => View::Mempools,
-                            View::Mempools => View::Graphs,
-                            View::Graphs => View::Port,
+                            View::Dashboard => View::Rings,
                             View::Port => View::Dashboard,
+                            View::Graphs => View::Port,
+                            View::Mempools => View::Graphs,
+                            View::Xstats => View::Mempools,
+                            View::Rings => View::Xstats,
                         };
                         xstats_scroll = 0;
+                        rings_scroll = 0;
                     }
 
                     _ => {}
@@ -279,6 +301,8 @@ fn layout_with_footer(
         tab("mempools", 'm', View::Mempools),
         Span::raw(" "),
         tab("xstats", 'x', View::Xstats),
+        Span::raw(" "),
+        tab("rings", 'r', View::Rings),
         Span::raw("    "),
         Span::styled(" [?]help ", inactive),
         Span::raw("  "),
